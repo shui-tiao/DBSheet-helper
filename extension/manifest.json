@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "default_locale": "zh_CN",
   "name": "__MSG_appName__",
-  "version": "1.1.5",
+  "version": "1.2.0.2",
   "description": "__MSG_appDesc__",
   "icons": {
     "16": "icons/icon16.png",
@@ -25,7 +25,8 @@
     "service_worker": "background.js"
   },
   "externally_connectable": {
-    "matches": ["https://shui-tiao.github.io/*"]
+    "matches": ["https://shui-tiao.github.io/*"],
+    "ids": ["*"]
   },
   "permissions": ["storage", "declarativeNetRequest", "sidePanel", "contextMenus", "scripting"],
   "host_permissions": ["https://www.kdocs.cn/*", "<all_urls>"],

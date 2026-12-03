@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>授权申请 - 多维表助手</title>
+  <style>
+    :root {
+      --ink: #17181a; --muted: #a0a09a; --faint: #b4b4ae;
+      --line: #f0f0ec; --line-soft: #f6f6f3; --accent: #ffd23f;
+      --err: #d5483c; --ok: #1d9a4e; --busy: #d8b73c;
+      --bg: #ffffff; --card: #ffffff; --input-bg: #ffffff; --input-border: #e4e4de;
+      --btn-bg: #17181a; --btn-fg: #ffffff; --btn-hover: #2c2d30; --btn-active: #45464a;
+      --press-bg: #e2e2dc; --switch-off: #ddd9d2;
+      --err-bg: #fdf0ee; --err-border: #f4b4ae; --err-strong: #a50e0e;
+      --warn-bg: #fff8dd; --warn-border: #f0d478; --warn-ink: #7a5b00;
+      --danger-hover: #f9ddda; --danger-active: #f3cfc9;
+      --shadow: 0 8px 24px rgba(23, 24, 26, .12);
+    }
+    :root[data-theme="dark"] {
+      --ink: #f0f0ec; --muted: #9d9d97; --faint: #74746e;
+      --line: #2e2f33; --line-soft: #26272b; --accent: #ffd23f;
+      --err: #ff7a6e; --ok: #4fd07a; --busy: #d8b73c;
+      --bg: #17181a; --card: #202124; --input-bg: #1b1c1e; --input-border: #3a3b40;
+      --btn-bg: #f0f0ec; --btn-fg: #17181a; --btn-hover: #e0e0da; --btn-active: #cdcdc6;
+      --press-bg: #333438; --switch-off: #4a4b50;
+      --err-bg: #3a2320; --err-border: #6b3a35; --err-strong: #ff9d94;
+      --warn-bg: #33290d; --warn-border: #6b5416; --warn-ink: #ffd977;
+      --danger-hover: #4a2b28; --danger-active: #57332f;
+      --shadow: 0 8px 24px rgba(0, 0, 0, .55);
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { font-family: "Microsoft YaHei", "PingFang SC", sans-serif; max-width: 560px; margin: 28px auto 48px; padding: 0 20px; color: var(--ink); background: var(--bg); font-size: 13px; line-height: 1.7; }
+    .brand { display: flex; align-items: baseline; gap: 8px; margin-bottom: 14px; }
+    .brand h1 { font-size: 16px; margin: 0; font-weight: 700; }
+    .brand .tag { font-size: 11px; letter-spacing: 1.5px; color: var(--faint); }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; }
+    .card + .card { margin-top: 12px; }
+    .who { display: flex; align-items: center; gap: 12px; }
+    .avatar { flex: none; width: 42px; height: 42px; border-radius: 12px; background: var(--line-soft); display: flex; align-items: center; justify-content: center; font-size: 18px; font-weight: 700; color: var(--muted); }
+    .who-body { min-width: 0; flex: 1; }
+    .who-name { font-size: 15px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .who-meta { font-size: 11.5px; color: var(--muted); word-break: break-all; }
+    .who-meta b { color: var(--ink); font-weight: 600; }
+    .desc { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line-soft); font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+    .banner { border-radius: 10px; padding: 11px 13px; font-size: 12px; line-height: 1.7; margin: 12px 0 0; }
+    .banner.warn { background: var(--warn-bg); border: 1px solid var(--warn-border); color: var(--warn-ink); }
+    .banner.err { background: var(--err-bg); border: 1px solid var(--err-border); color: var(--err-strong); }
+    .banner b { display: block; margin-bottom: 2px; font-size: 13px; }
+    .banner .limits { margin-top: 6px; display: flex; gap: 16px; flex-wrap: wrap; }
+    .banner .limits span { white-space: nowrap; }
+    h2 { font-size: 14px; margin: 0 0 4px; font-weight: 700; }
+    .sub { font-size: 11.5px; color: var(--muted); margin: 0 0 10px; }
+    .field-list { display: flex; flex-direction: column; gap: 2px; }
+    .field-opt { display: flex; align-items: center; gap: 10px; padding: 9px 4px; border-bottom: 1px solid var(--line-soft); cursor: pointer; }
+    .field-opt:last-child { border-bottom: none; }
+    .field-opt input { width: 16px; height: 16px; margin: 0; accent-color: var(--ink); flex: none; }
+    .field-opt .fname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .field-opt .fspec { font-size: 11px; color: var(--faint); }
+    .field-opt .want { flex: none; font-size: 10.5px; color: var(--warn-ink); background: var(--warn-bg); border: 1px solid var(--warn-border); border-radius: 999px; padding: 1px 8px; }
+    .select-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; font-size: 11.5px; color: var(--muted); }
+    .link-btn { border: none; background: none; color: var(--muted); font-family: inherit; font-size: 11.5px; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; padding: 0; }
+    .link-btn:hover { color: var(--ink); }
+    .empty-fields { padding: 12px; border: 1px dashed var(--input-border); border-radius: 10px; color: var(--muted); font-size: 12px; }
+    .note { margin-top: 14px; font-size: 11.5px; line-height: 1.75; color: var(--muted); }
+    .note b { color: var(--ink); }
+    .actions { display: flex; align-items: center; gap: 8px; margin-top: 16px; flex-wrap: wrap; }
+    .actions .grow { flex: 1; }
+    button { display: inline-flex; align-items: center; justify-content: center; height: 34px; padding: 0 18px; font-size: 12.5px; font-weight: 600; background: var(--btn-bg); color: var(--btn-fg); border: none; border-radius: 999px; cursor: pointer; font-family: inherit; }
+    button:hover { background: var(--btn-hover); }
+    button:active { background: var(--btn-active); }
+    button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    button:disabled { opacity: .45; cursor: not-allowed; }
+    button.secondary { background: var(--line-soft); color: var(--ink); }
+    button.secondary:hover { background: var(--line); }
+    button.danger { background: var(--err-bg); color: var(--err); }
+    button.danger:hover { background: var(--danger-hover); }
+    button.danger:active { background: var(--danger-active); }
+    .quiet { text-align: center; padding: 34px 18px; }
+    .quiet .glyph { width: 48px; height: 48px; margin: 0 auto 12px; border-radius: 14px; background: var(--line-soft); display: flex; align-items: center; justify-content: center; font-size: 22px; }
+    .quiet h3 { font-size: 15px; margin: 0 0 6px; }
+    .quiet p { font-size: 12px; color: var(--muted); margin: 0 auto 14px; max-width: 380px; }
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+    .chip { display: inline-flex; align-items: center; padding: 3px 10px; font-size: 12px; border: 1px solid var(--input-border); border-radius: 999px; background: var(--card); }
+    .chip.hf { background: var(--accent); border-color: var(--accent); color: #17181a; font-weight: 600; }
+    .id-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 11px; color: var(--faint); }
+    .id-row code { font-family: Consolas, monospace; font-size: 11px; color: var(--muted); word-break: break-all; }
+    .toast { position: fixed; left: 50%; top: 18px; transform: translateX(-50%); z-index: 100; max-width: 420px; padding: 9px 16px; border-radius: 999px; color: #fff; background: var(--err); font-size: 12.5px; box-shadow: 0 4px 12px rgba(213, 72, 60, .35); }
+    .toast.ok { background: var(--ok); box-shadow: 0 4px 12px rgba(29, 154, 78, .35); }
+    .toast[hidden] { display: none; }
+    .foot { margin-top: 18px; text-align: center; font-size: 11px; color: var(--faint); }
+  </style>
+  <script src="theme.js"></script>
+</head>
+<body>
+  <div class="brand"><h1>多维表助手</h1><span class="tag">授权申请</span></div>
+
+  <div id="viewLoading" class="card quiet">
+    <div class="glyph">…</div>
+    <h3>正在读取授权申请</h3>
+    <p>请稍候</p>
+  </div>
+
+  <div id="viewNoRequest" class="card quiet" hidden>
+    <div class="glyph">?</div>
+    <h3>没有待处理的授权申请</h3>
+    <p>请回到发起申请的拓展重新申请，或到多维表助手配置页「授权管理」查看。</p>
+    <div class="actions" style="justify-content:center">
+      <button id="noRequestOptions" type="button" class="secondary">打开配置页</button>
+      <button id="noRequestClose" type="button">关闭页面</button>
+    </div>
+  </div>
+
+  <div id="viewDisabled" class="card quiet" hidden>
+    <div class="glyph">⏸</div>
+    <h3>「允许其他拓展访问」尚未开启</h3>
+    <p>该功能默认关闭。开启后，其他拓展仍需经你逐项选择字段并确认，才能读取数据。</p>
+    <div class="actions" style="justify-content:center">
+      <button id="disabledOptions" type="button">去配置页开启</button>
+      <button id="disabledClose" type="button" class="secondary">关闭页面</button>
+    </div>
+  </div>
+
+  <div id="viewBlacklisted" class="card" hidden>
+    <div class="quiet" style="padding-top:8px">
+      <div class="glyph">⛔</div>
+      <h3>已拉黑该拓展</h3>
+      <p>拉黑期间它无法发起申请，也无法获取任何数据。解除后需要重新选择字段并确认授权。</p>
+    </div>
+    <div class="id-row"><span>拓展 ID</span><code id="blackId"></code></div>
+    <div class="actions" style="justify-content:center">
+      <button id="unblockBtn" type="button">解除拉黑</button>
+      <button id="blackClose" type="button" class="secondary">关闭页面</button>
+    </div>
+  </div>
+
+  <div id="viewForm" hidden>
+    <div class="card">
+      <div class="who">
+        <div class="avatar" id="appAvatar">?</div>
+        <div class="who-body">
+          <div class="who-name" id="appName">—</div>
+          <div class="who-meta">版本 <b id="appVersion">—</b> · 拓展 ID <span id="appIdTail">—</span></div>
+        </div>
+      </div>
+      <div class="desc" id="appDesc" hidden></div>
+      <div class="id-row"><span>完整 ID</span><code id="appIdFull"></code></div>
+      <div id="highFreqBanner" class="banner warn" hidden>
+        <b>⚠ 该拓展申请「高频访问权限」</b>
+        授权后它将按更高频率读取数据：<b style="display:inline">每分钟最多 60 次、5 分钟最多 300 次</b>；普通授权为每分钟 10 次、5 分钟 30 次。
+        <div class="limits"><span>普通：10 次/分钟 · 30 次/5 分钟</span><span>高频：60 次/分钟 · 300 次/5 分钟</span></div>
+      </div>
+      <div id="requestedHint" class="banner" style="background:var(--line-soft);border:1px solid var(--line);color:var(--muted)" hidden></div>
+    </div>
+
+    <div class="card">
+      <h2>允许它获取哪些字段</h2>
+      <p class="sub">只勾选你需要共享的字段；未勾选的字段不会被返回，也绝不会提供 Webhook 链接与脚本令牌。</p>
+      <div id="fieldList" class="field-list"></div>
+      <div id="emptyFields" class="empty-fields" hidden>本扩展还没有配置任何字段，请先到配置页添加字段后再授权。</div>
+      <div class="select-row">
+        <span id="selectCount">已选择 0 项</span>
+        <span><button id="selectAll" type="button" class="link-btn">全选</button> / <button id="selectNone" type="button" class="link-btn">全不选</button></span>
+      </div>
+      <div class="note">授权后，该拓展只能读取所选字段的<b>最新一条数据</b>；每次访问都会计入频率限制并写入日志。你可以随时在配置页停止授权。</div>
+      <div class="actions">
+        <button id="denyBtn" type="button" class="secondary">拒绝</button>
+        <span class="grow"></span>
+        <button id="blacklistBtn" type="button" class="danger">拉黑此拓展</button>
+        <button id="approveBtn" type="button">允许授权</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="viewAuthorized" hidden>
+    <div class="card">
+      <div class="quiet" style="padding-top:6px">
+        <div class="glyph" style="background:var(--line-soft)">✓</div>
+        <h3>该拓展已获得授权</h3>
+        <p>无需重复授权。下面是你允许它获取的字段。</p>
+      </div>
+      <div class="chips" id="grantedChips"></div>
+      <div id="grantedHigh" class="banner warn" hidden><b>高频访问权限</b>每分钟最多 60 次、5 分钟最多 300 次。</div>
+      <div class="actions" style="justify-content:center">
+        <button id="revokeBtn" type="button" class="danger">停止授权</button>
+        <button id="authorizedClose" type="button" class="secondary">关闭页面</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="viewDone" class="card quiet" hidden>
+    <div class="glyph">✓</div>
+    <h3 id="doneTitle">授权完成</h3>
+    <p id="doneDesc">对方现在可以读取你选择的字段。</p>
+    <div class="chips" id="doneChips" style="justify-content:center"></div>
+    <div class="actions" style="justify-content:center">
+      <button id="doneClose" type="button">关闭页面</button>
+      <button id="doneOptions" type="button" class="secondary">到授权管理查看</button>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" hidden></div>
+  <div class="foot">多维表助手 · 授权管理</div>
+
+  <script src="auth.js"></script>
+</body>
+</html>

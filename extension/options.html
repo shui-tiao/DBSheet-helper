@@ -205,6 +205,39 @@
     .opt-foot { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line); }
     .about-row { display: flex; align-items: center; gap: 10px; justify-content: center; margin-top: 14px; font-size: 11px; color: var(--faint); }
     .about-row .ver { font-weight: 700; letter-spacing: .5px; }
+
+    /* ===== 授权管理 ===== */
+    .auth-list { display: flex; flex-direction: column; gap: 8px; padding: 4px 0 2px; }
+    .auth-empty { padding: 10px 2px; font-size: 12px; color: var(--muted); }
+    .auth-card { padding: 12px 14px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
+    .auth-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .auth-head .nm { font-size: 13px; font-weight: 700; overflow-wrap: anywhere; }
+    .auth-head .id { margin-left: auto; font-family: Consolas, monospace; font-size: 11px; color: var(--faint); }
+    .badge { flex: none; padding: 1px 7px; font-size: 10.5px; font-weight: 700; color: #17181a; background: var(--accent); border-radius: 999px; }
+    .badge.gray { color: var(--muted); background: var(--line-soft); font-weight: 600; }
+    .badge.red { color: var(--err); background: var(--err-bg); }
+    .auth-fields { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
+    .a-chip { display: inline-flex; align-items: center; padding: 2px 9px; font-size: 11.5px; color: var(--ink); background: var(--line-soft); border-radius: 999px; }
+    .a-chip.miss { color: var(--err); background: var(--err-bg); }
+    .auth-meta { margin-top: 7px; font-size: 11.5px; line-height: 1.7; color: var(--muted); overflow-wrap: anywhere; }
+    .auth-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+    .auth-actions button { display: inline-flex; align-items: center; justify-content: center; height: 28px; margin: 0; padding: 0 12px; font-size: 11.5px; font-weight: 600; color: var(--ink); background: var(--line-soft); border: none; border-radius: 999px; cursor: pointer; font-family: inherit; }
+    .auth-actions button:hover { background: var(--line); }
+    .auth-actions button.primary { color: var(--btn-fg); background: var(--btn-bg); }
+    .auth-actions button.primary:hover { background: var(--btn-hover); }
+    .auth-actions button.warn { color: var(--err); background: var(--err-bg); }
+    .auth-actions button.warn:hover { background: var(--danger-hover); }
+    .auth-edit { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line-soft); }
+    .auth-check { display: flex; align-items: center; gap: 9px; padding: 7px 2px; font-size: 12.5px; color: var(--ink); cursor: pointer; }
+    .auth-check input { width: 15px; height: 15px; margin: 0; flex: none; accent-color: var(--ink); }
+    .auth-check .sub { font-size: 11px; color: var(--faint); margin-left: 4px; }
+    .auth-edit-tip { margin: 6px 0 0; font-size: 11.5px; color: var(--muted); }
+    .auth-log-list { max-height: 320px; margin-top: 8px; overflow: auto; border-top: 1px solid var(--line-soft); }
+    .auth-log-row { display: grid; grid-template-columns: 78px minmax(0, 1fr); gap: 8px; padding: 7px 0; font-size: 11.5px; line-height: 1.6; border-bottom: 1px solid var(--line-soft); }
+    .auth-log-row:last-child { border-bottom: none; }
+    .auth-log-row .t { color: var(--faint); font-variant-numeric: tabular-nums; }
+    .auth-log-row .d { color: var(--muted); overflow-wrap: anywhere; }
+    .auth-log-row.bad .d { color: var(--err); }
   </style>
   <script src="theme.js"></script>
 </head>
@@ -217,6 +250,7 @@
   <div class="opt-layout">
     <nav class="opt-nav" id="optNav" aria-label="配置分区">
       <button type="button" data-panel="fields" class="on">字段与行为</button>
+      <button type="button" data-panel="auth">授权管理</button>
       <button type="button" data-panel="more">外观与更多</button>
     </nav>
     <main class="opt-main">
@@ -280,6 +314,39 @@
     <div class="tip">浏览器不支持侧边栏时会自动改用弹窗</div>
   </section>
 
+    </div>
+
+    <div class="opt-panel" data-panel="auth" hidden>
+  <!-- 分区：总开关 -->
+  <section class="sect" id="sectAuthMaster">
+    <div class="s-label">授权管理</div>
+    <label class="f-row" for="extAuthEnabled"><span class="nm">允许其他拓展访问</span><input id="extAuthEnabled" type="checkbox" class="switch"></label>
+    <div class="tip">默认关闭。开启后，其他拓展仍需经过授权页面、由你逐项选择字段并确认，才能读取所选字段的最新一条数据；Webhook 链接、脚本令牌等配置始终不会被读取。</div>
+  </section>
+
+  <!-- 分区：待处理申请 -->
+  <section class="sect" id="sectAuthPending" hidden>
+    <div class="s-label">待处理的授权申请</div>
+    <div id="authPendingList" class="auth-list"></div>
+  </section>
+
+  <!-- 分区：已授权 -->
+  <section class="sect" id="sectAuthGrants">
+    <div class="s-label">已授权的拓展</div>
+    <div id="authGrantList" class="auth-list"></div>
+  </section>
+
+  <!-- 分区：黑名单 -->
+  <section class="sect" id="sectAuthBlack">
+    <div class="s-label">黑名单</div>
+    <div id="authBlackList" class="auth-list"></div>
+  </section>
+
+  <!-- 分区：访问限制说明 -->
+  <section class="sect" id="sectAuthLimits">
+    <div class="s-label">访问频率</div>
+    <div class="tip">普通授权：每分钟最多 10 次、5 分钟最多 30 次；在申请时声明并获批「高频访问权限」的拓展放宽到每分钟 60 次、5 分钟 300 次。5 分钟窗口满额后会暂停 5 分钟，并弹出独立提示窗口；频繁访问会记录在日志中。</div>
+  </section>
     </div>
 
     <div class="opt-panel" data-panel="more" hidden>
@@ -421,6 +488,19 @@
     </div>
   </div>
 
+  <!-- 授权日志弹层 -->
+  <div id="authLogModal" class="modal-mask hidden">
+    <div class="modal" style="width:460px">
+      <h3 id="authLogTitle">访问日志</h3>
+      <p id="authLogSub"></p>
+      <div id="authLogList" class="auth-log-list"></div>
+      <div class="modal-actions">
+        <button id="authLogClear" class="secondary" type="button">清空该拓展日志</button>
+        <button id="authLogClose" type="button">关闭</button>
+      </div>
+    </div>
+  </div>
+
   <div id="toast" class="toast hidden"></div>
   <div id="dimTip" class="dim-tip hidden" role="tooltip">需要完善配置后才可设置</div>
 
@@ -429,5 +509,6 @@
   <script src="migration.js"></script>
   <script src="options.js"></script>
   <script src="options-status.js"></script>
+  <script src="options-auth.js"></script>
 </body>
 </html>

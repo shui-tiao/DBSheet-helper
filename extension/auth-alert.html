@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>访问频率限制 - 多维表助手</title>
+  <style>
+    :root {
+      --ink: #17181a; --muted: #a0a09a; --line: #f0f0ec; --line-soft: #f6f6f3;
+      --accent: #ffd23f; --err: #d5483c; --err-bg: #fdf0ee; --err-border: #f4b4ae;
+      --bg: #ffffff; --card: #ffffff; --btn-bg: #17181a; --btn-fg: #ffffff; --btn-hover: #2c2d30;
+      --warn-bg: #fff8dd; --warn-border: #f0d478; --warn-ink: #7a5b00;
+    }
+    :root[data-theme="dark"] {
+      --ink: #f0f0ec; --muted: #9d9d97; --line: #2e2f33; --line-soft: #26272b;
+      --accent: #ffd23f; --err: #ff7a6e; --err-bg: #3a2320; --err-border: #6b3a35;
+      --bg: #17181a; --card: #202124; --btn-bg: #f0f0ec; --btn-fg: #17181a; --btn-hover: #e0e0da;
+      --warn-bg: #33290d; --warn-border: #6b5416; --warn-ink: #ffd977;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 20px; font-family: "Microsoft YaHei", "PingFang SC", sans-serif; font-size: 13px; line-height: 1.7; color: var(--ink); background: var(--bg); }
+    .icon { width: 42px; height: 42px; border-radius: 12px; background: var(--err-bg); border: 1px solid var(--err-border); display: flex; align-items: center; justify-content: center; font-size: 20px; margin-bottom: 12px; }
+    h1 { font-size: 16px; margin: 0 0 6px; font-weight: 700; }
+    .sub { font-size: 12px; color: var(--muted); margin: 0 0 14px; }
+    .who { font-size: 12.5px; margin-bottom: 12px; }
+    .who b { font-weight: 700; }
+    .who code { font-family: Consolas, monospace; font-size: 11px; color: var(--muted); word-break: break-all; }
+    .count { margin: 12px 0; padding: 10px 12px; border-radius: 10px; background: var(--warn-bg); border: 1px solid var(--warn-border); color: var(--warn-ink); font-size: 12.5px; }
+    .count b { font-size: 16px; font-variant-numeric: tabular-nums; }
+    .note { font-size: 11.5px; color: var(--muted); margin-bottom: 14px; }
+    button { display: inline-flex; align-items: center; justify-content: center; height: 32px; padding: 0 18px; font-size: 12.5px; font-weight: 600; background: var(--btn-bg); color: var(--btn-fg); border: none; border-radius: 999px; cursor: pointer; font-family: inherit; }
+    button:hover { background: var(--btn-hover); }
+  </style>
+  <script src="theme.js"></script>
+</head>
+<body>
+  <div class="icon">⏳</div>
+  <h1>该拓展访问过于频繁</h1>
+  <p class="sub">为保护你的数据与正常使用，多维表助手已暂停它的访问。</p>
+
+  <div class="who">
+    拓展：<b id="appName">未知拓展</b><br>
+    ID：<code id="appId"></code>
+  </div>
+
+  <div class="count">将在 <b id="countdown">5:00</b> 后自动恢复访问</div>
+  <div class="note" id="limitNote">普通授权限制：每分钟 10 次、5 分钟 30 次；超出后暂停 5 分钟。</div>
+
+  <button id="closeBtn" type="button">知道了</button>
+
+  <script src="auth-alert.js"></script>
+</body>
+</html>
