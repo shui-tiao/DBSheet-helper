@@ -41,7 +41,7 @@ function showError(msg) {
 }
 
 function saveConfig(data) {
-  return new Promise((resolve) => chrome.storage.local.set(data, resolve))
+  return ConfigCore.patchActive(data)
 }
 
 function renderSummary() {
@@ -447,10 +447,12 @@ copyCodeBtn.addEventListener('click', async () => {
 bindScreenshotFallback()
 loadCode()
 
+ConfigCore.ensure().catch(() => {}).then(() => {
 chrome.storage.local.get(['token', 'webhookUrl', 'sheet', 'fields'], (cfg) => {
   if (cfg.token) tokenInput.value = cfg.token
   if (cfg.webhookUrl) webhookInput.value = cfg.webhookUrl
   if (cfg.sheet) savedSheet = cfg.sheet
   if (Array.isArray(cfg.fields) && cfg.fields.length) fieldsInput.value = cfg.fields.join(',')
   render()
+})
 })

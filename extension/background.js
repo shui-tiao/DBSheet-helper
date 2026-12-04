@@ -1,4 +1,5 @@
 importScripts('auth-core.js')
+importScripts('config-core.js')
 
 // 官网（docs 页面）与扩展之间的桥接：
 // 1) ping：官网检测扩展是否已安装
@@ -75,6 +76,29 @@ chrome.action.onClicked.addListener((tab) => {
 
 chrome.runtime.onInstalled.addListener(refreshOpenMode)
 chrome.runtime.onStartup.addListener(refreshOpenMode)
+async function bindLegacyGrants() {
+  const state = await ConfigCore.getState()
+  if (!state.active) return
+  const res = await chrome.storage.local.get('authGrants')
+  const grants = Array.isArray(res.authGrants) ? res.authGrants : []
+  const pending = grants.filter((g) => g && !g.configId)
+  if (!pending.length) return
+  const next = grants.map((g) => g && !g.configId
+    ? Object.assign({}, g, { configId: state.active.id, configName: state.active.name })
+    : g)
+  await chrome.storage.local.set({ authGrants: next })
+}
+
+let configBootstrapPromise = null
+function bootstrapConfig() {
+  if (!configBootstrapPromise) {
+    configBootstrapPromise = ConfigCore.ensure().then(bindLegacyGrants).catch(() => {})
+  }
+  return configBootstrapPromise
+}
+chrome.runtime.onInstalled.addListener(bootstrapConfig)
+chrome.runtime.onStartup.addListener(bootstrapConfig)
+bootstrapConfig()
 refreshOpenMode()
 
 // ===== 右键菜单「获取数据并粘贴」：拉取最新数据并把自动复制字段粘贴到光标所在输入框 =====
@@ -412,10 +436,13 @@ async function handleExternalAuthMessage(msg, sender) {
     if (black) return { ok: true, state: 'blacklisted' }
     if (!st.settings.enabled) return { ok: true, state: 'disabled' }
     if (grant) {
+      const grantConfig = grant.configId ? ConfigCore.findConfig((await ConfigCore.getState()).configs, grant.configId) : null
       return {
         ok: true,
         state: 'authorized',
         fields: normalizeGrantFields(grant),
+        configId: grant.configId || '',
+        configName: grantConfig ? grantConfig.name : (grant.configName || ''),
         highFreq: grant.highFreq === true,
         limits: Auth.describeLimits(grant.highFreq === true)
       }
@@ -457,11 +484,14 @@ async function handleRequestAuth(extId, payload) {
 
   // 已授权：直接返回状态，绝不重复打开授权页
   if (grant && !black && enabled) {
+    const grantConfig = grant.configId ? ConfigCore.findConfig((await ConfigCore.getState()).configs, grant.configId) : null
     await authLog({ extId, name: grant.name, action: 'auth-request', ok: true, detail: '已授权，直接返回状态' })
     return {
       ok: true,
       state: 'authorized',
       fields: normalizeGrantFields(grant),
+      configId: grant.configId || '',
+      configName: grantConfig ? grantConfig.name : (grant.configName || ''),
       highFreq: grant.highFreq === true,
       limits: Auth.describeLimits(grant.highFreq === true)
     }
@@ -535,6 +565,12 @@ async function handleRequestAuth(extId, payload) {
   }
 }
 
+async function configForGrant(grant) {
+  const state = await ConfigCore.getState()
+  if (grant && grant.configId) return ConfigCore.findConfig(state.configs, grant.configId)
+  return state.active
+}
+
 async function handleExternalGetData(extId, payload) {
   const st = await readAuthState()
   const grant = Auth.findGrant(st.grants, extId)
@@ -574,9 +610,11 @@ async function handleExternalGetData(extId, payload) {
       { retryAfterMs: rate.retryAfterMs, limits: Auth.describeLimits(grant.highFreq === true) })
   }
 
-  const cfg = await chrome.storage.local.get(['locked', 'webhookUrl', 'token', 'sheet', 'fields', 'order'])
-  if (cfg.locked) return authError('LOCKED', '多维表助手已锁定，暂不提供数据')
-  if (!cfg.webhookUrl || !cfg.token) return authError('NOT_CONFIGURED', '多维表助手尚未完成配置')
+  const { locked } = await chrome.storage.local.get('locked')
+  if (locked) return authError('LOCKED', '多维表助手已锁定，暂不提供数据')
+  const config = await configForGrant(grant)
+  if (!config) return authError('CONFIG_NOT_FOUND', '这条授权对应的配置已被删除，请重新申请授权')
+  if (!config.webhookUrl || !config.token) return authError('NOT_CONFIGURED', '授权对应的配置尚未完成连接')
 
   const granted = normalizeGrantFields(grant)
   if (!granted.length) return authError('NO_FIELDS', '这次授权没有包含任何字段')
@@ -594,13 +632,13 @@ async function handleExternalGetData(extId, payload) {
     const hit = granted.find((g) => Auth.baseName(g) === Auth.baseName(f.name))
     return hit || f.name
   })
-  const order = cfg.order === 'top' ? 'top' : 'bottom'
+  const order = config.order === 'top' ? 'top' : 'bottom'
   const argv = { fields: argvFields, order: order }
-  if (cfg.sheet) argv.sheet = cfg.sheet
+  if (config.sheet) argv.sheet = config.sheet
 
   let result
   try {
-    result = await fetchLatestForExternal(cfg, argv)
+    result = await fetchLatestForExternal(config, argv)
   } catch (e) {
     const message = e && e.message ? e.message : '未知错误'
     await authLog({ extId, name: grant.name, action: 'data-denied', ok: false, detail: '拉取失败：' + message })
@@ -658,28 +696,38 @@ function isOwnExtensionPage(sender) {
 
 async function uiState(extId) {
   const st = await readAuthState()
-  const cfg = await chrome.storage.local.get(['fields', 'webhookUrl', 'token'])
+  const cfgState = await ConfigCore.getState()
+  const active = cfgState.active
+  const configs = cfgState.configs.map((c) => ({ id: c.id, name: c.name, fields: c.fields.slice() }))
   return {
     ok: true,
     settings: st.settings,
     request: st.requests.find((r) => r && r.extId === extId) || null,
     grant: Auth.findGrant(st.grants, extId),
     blackEntry: Auth.findBlackEntry(st.blacklist, extId),
-    fields: Array.isArray(cfg.fields) ? cfg.fields : [],
-    configured: Boolean(cfg.webhookUrl && cfg.token),
+    configs,
+    activeConfigId: cfgState.activeConfigId,
+    fields: active ? active.fields.slice() : [],
+    configured: Boolean(active && active.webhookUrl && active.token),
     permissions: { default: Auth.describeLimits(false), high: Auth.describeLimits(true) },
     version: chrome.runtime.getManifest().version
   }
 }
 
-async function uiApprove(extId, selectedFields) {
+async function uiApprove(extId, selectedFields, configId) {
   const st = await readAuthState()
-  const cfg = await chrome.storage.local.get('fields')
+  const cfgState = await ConfigCore.getState()
   const request = st.requests.find((r) => r && r.extId === extId)
   if (!request) return { ok: false, error: '没有待处理的授权申请' }
   if (Auth.findBlackEntry(st.blacklist, extId)) return { ok: false, error: '该拓展在黑名单中，请先解除拉黑' }
 
-  const fields = Auth.sanitizeSelectedFields(selectedFields, Array.isArray(cfg.fields) ? cfg.fields : [])
+  let target = cfgState.active
+  if (configId) {
+    target = ConfigCore.findConfig(cfgState.configs, configId)
+    if (!target) return { ok: false, error: '所选配置已被删除，请重新选择' }
+  }
+  if (!target) return { ok: false, error: '没有可授权的配置' }
+  const fields = Auth.sanitizeSelectedFields(selectedFields, target.fields)
   if (!fields.length) return { ok: false, error: '请至少选择一个允许获取的字段' }
 
   const existing = Auth.findGrant(st.grants, extId)
@@ -690,6 +738,8 @@ async function uiApprove(extId, selectedFields) {
     version: request.version || '',
     description: request.description || '',
     fields,
+    configId: target.id,
+    configName: target.name,
     highFreq: request.highFreq === true,
     createdAt: existing ? existing.createdAt : now,
     updatedAt: now,
@@ -703,16 +753,18 @@ async function uiApprove(extId, selectedFields) {
     name: grant.name,
     action: existing ? 'auth-updated' : 'auth-approved',
     ok: true,
-    detail: '允许字段：' + fields.join('、') + (grant.highFreq ? '（含高频访问权限）' : '')
+    detail: '配置「' + target.name + '」· 允许字段：' + fields.join('、') + (grant.highFreq ? '（含高频访问权限）' : '')
   })
   notifyRequester(extId, {
     state: 'authorized',
     requestId: request.requestId,
     fields,
+    configId: target.id,
+    configName: target.name,
     highFreq: grant.highFreq,
     limits: Auth.describeLimits(grant.highFreq)
   })
-  return { ok: true, state: 'authorized', fields, highFreq: grant.highFreq }
+  return { ok: true, state: 'authorized', fields, configId: target.id, configName: target.name, highFreq: grant.highFreq }
 }
 
 async function uiDeny(extId) {
@@ -777,17 +829,18 @@ async function uiUnblock(extId, app) {
 
 async function uiUpdateFields(extId, selectedFields) {
   const st = await readAuthState()
-  const cfg = await chrome.storage.local.get('fields')
+  const config = await configForGrant(Auth.findGrant(st.grants, extId))
   const grant = Auth.findGrant(st.grants, extId)
   if (!grant) return { ok: false, error: '该拓展没有有效授权' }
-  const fields = Auth.sanitizeSelectedFields(selectedFields, Array.isArray(cfg.fields) ? cfg.fields : [])
+  if (!config) return { ok: false, error: '这条授权对应的配置已被删除，请停止授权后重新申请' }
+  const fields = Auth.sanitizeSelectedFields(selectedFields, config.fields)
   if (!fields.length) return { ok: false, error: '请至少选择一个字段' }
   const grants = st.grants.map((g) => g && g.extId === extId
     ? Object.assign({}, g, { fields, updatedAt: Date.now() })
     : g)
   await chrome.storage.local.set({ [Auth.KEYS.GRANTS]: grants })
   await authLog({ extId, name: grant.name, action: 'fields-updated', ok: true, detail: '允许字段改为：' + fields.join('、') })
-  notifyRequester(extId, { state: 'grant-updated', fields })
+  notifyRequester(extId, { state: 'grant-updated', fields, configId: grant.configId || '', configName: config.name || grant.configName || '' })
   return { ok: true, fields }
 }
 
@@ -818,7 +871,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   const task = (async () => {
     switch (msg.type) {
       case 'dbsheet:ui:state': return uiState(extId)
-      case 'dbsheet:ui:approve': return uiApprove(extId, msg.fields)
+      case 'dbsheet:ui:approve': return uiApprove(extId, msg.fields, msg.configId)
       case 'dbsheet:ui:deny': return uiDeny(extId)
       case 'dbsheet:ui:blacklist': return uiBlacklist(extId)
       case 'dbsheet:ui:unblock': return uiUnblock(extId, msg.app)

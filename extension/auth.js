@@ -4,6 +4,7 @@ const $ = (id) => document.getElementById(id)
 const params = new URLSearchParams(location.search)
 const extId = String(params.get('ext') || '')
 let pageState = null
+let selectedConfigId = ''
 const selected = new Set()
 let blacklistArmed = false
 let revokeArmed = false
@@ -99,6 +100,10 @@ function render() {
     return
   }
   if (st.grant) {
+    const grantConfig = (st.configs || []).find((c) => c.id === st.grant.configId)
+    $('grantedConfig').textContent = '授权配置：' + (grantConfig
+      ? grantConfig.name
+      : (st.grant.configName || (st.configs && st.configs[0] && st.configs[0].name) || '当前配置'))
     chips($('grantedChips'), st.grant.fields, st.grant.highFreq)
     $('grantedHigh').hidden = st.grant.highFreq !== true
     revokeArmed = false
@@ -124,6 +129,64 @@ function render() {
   showView('viewForm')
 }
 
+function configList() {
+  const list = Array.isArray(pageState && pageState.configs) ? pageState.configs : []
+  if (list.length) return list
+  return [{
+    id: '',
+    name: '当前配置',
+    fields: Array.isArray(pageState && pageState.fields) ? pageState.fields : []
+  }]
+}
+
+function currentConfig() {
+  const list = configList()
+  return list.find((c) => c.id === selectedConfigId) || list[0]
+}
+
+function updateRequestedHint(request, fields) {
+  const requested = Array.isArray(request.fields) ? request.fields : []
+  const hint = $('requestedHint')
+  if (!requested.length) {
+    hint.textContent = '对方未指定字段，请勾选允许获取的字段'
+    hint.hidden = false
+    return
+  }
+  const configuredBases = new Set(fields.map(baseName))
+  const missingRequested = requested.filter((f) => !configuredBases.has(baseName(f)))
+  hint.textContent = '对方希望获取：' + requested.join('、')
+    + (missingRequested.length ? '（其中 ' + missingRequested.join('、') + ' 在所选配置中没有，无法授权）' : '')
+  hint.hidden = false
+}
+
+function renderConfigPicker(request) {
+  const sel = $('authConfigSelect')
+  const list = configList()
+  if (!list.some((c) => c.id === selectedConfigId)) {
+    selectedConfigId = (pageState && pageState.activeConfigId && list.some((c) => c.id === pageState.activeConfigId))
+      ? pageState.activeConfigId
+      : list[0].id
+  }
+  sel.textContent = ''
+  for (const cfg of list) {
+    const opt = document.createElement('option')
+    opt.value = cfg.id
+    opt.textContent = cfg.name + '（' + (cfg.fields || []).length + ' 个字段）'
+    sel.appendChild(opt)
+  }
+  sel.value = selectedConfigId
+  sel.onchange = () => {
+    selectedConfigId = sel.value
+    renderFields(request)
+    $('authConfigTip').textContent = currentConfig().fields.length
+      ? '对方只能读取「' + currentConfig().name + '」中所选字段的最新一条数据。'
+      : '这个配置还没有字段，请先到配置页添加字段后再授权。'
+  }
+  $('authConfigTip').textContent = currentConfig().fields.length
+    ? '对方只能读取「' + currentConfig().name + '」中所选字段的最新一条数据。'
+    : '这个配置还没有字段，请先到配置页添加字段后再授权。'
+}
+
 function renderForm(request) {
   $('appAvatar').textContent = (request.name || '?').slice(0, 1)
   $('appName').textContent = request.name || '未命名拓展'
@@ -137,17 +200,14 @@ function renderForm(request) {
 
   $('highFreqBanner').hidden = request.highFreq !== true
 
-  const requested = Array.isArray(request.fields) ? request.fields : []
-  const hint = $('requestedHint')
-  if (requested.length) {
-    hint.textContent = '对方希望获取：' + requested.join('、')
-    hint.hidden = false
-  } else {
-    hint.textContent = '对方未指定字段，请勾选允许获取的字段'
-    hint.hidden = false
-  }
+  renderConfigPicker(request)
+  renderFields(request)
+}
 
-  const fields = Array.isArray(pageState.fields) ? pageState.fields : []
+function renderFields(request) {
+  const cfg = currentConfig()
+  const fields = cfg && Array.isArray(cfg.fields) ? cfg.fields : []
+  const requested = Array.isArray(request.fields) ? request.fields : []
   const list = $('fieldList')
   list.textContent = ''
   selected.clear()
@@ -185,22 +245,15 @@ function renderForm(request) {
     if (box.checked) selected.add(spec)
   })
 
-  // 若申请方点名的字段不在当前配置里，也明确提示，避免用户以为已包含
-  const configuredBases = new Set(fields.map(baseName))
-  const missingRequested = requested.filter((f) => !configuredBases.has(baseName(f)))
-  const missing = $('requestedHint')
-  if (missingRequested.length) {
-    missing.textContent = '对方希望获取：' + requested.join('、') + '（其中 ' + missingRequested.join('、') + ' 当前未配置，无法授权）'
-    missing.hidden = false
-  }
-
+  updateRequestedHint(request, fields)
   $('emptyFields').hidden = fields.length > 0
   updateSelection()
 }
 
 function updateSelection() {
+  const cfg = currentConfig()
+  const noFields = !(cfg && Array.isArray(cfg.fields) && cfg.fields.length)
   $('selectCount').textContent = '已选择 ' + selected.size + ' 项'
-  const noFields = !(pageState && pageState.fields && pageState.fields.length)
   $('approveBtn').disabled = selected.size === 0 || noFields
 }
 
@@ -231,14 +284,14 @@ $('selectNone').addEventListener('click', () => {
 $('approveBtn').addEventListener('click', async () => {
   if (!selected.size) return
   $('approveBtn').disabled = true
-  const res = await call('approve', { fields: Array.from(selected) })
+  const res = await call('approve', { fields: Array.from(selected), configId: selectedConfigId })
   if (!res || !res.ok) {
     toast(res && res.error ? res.error : '授权失败')
     updateSelection()
     return
   }
   $('doneTitle').textContent = '授权完成'
-  $('doneDesc').textContent = '对方现在可以读取你勾选的字段，其余配置不会被读取。'
+  $('doneDesc').textContent = '对方现在可以读取「' + (res.configName || currentConfig().name) + '」中你勾选的字段，其余配置不会被读取。'
   chips($('doneChips'), res.fields, res.highFreq)
   showView('viewDone')
 })

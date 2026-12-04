@@ -99,6 +99,10 @@
     .f-row button { margin: 0; }
     /* 字段区「管理/完成」：secondary 档胶囊（与段标题同排时靠 f-row 垂直居中对齐） */
     .f-row .act { flex: none; height: 32px; padding: 0 16px; text-decoration: none; }
+    /* 多配置：当前配置选择 + 管理动作 */
+    .config-select { width: 230px; max-width: 100%; }
+    .config-actions { display: flex; flex-wrap: wrap; gap: 8px; padding: 4px 2px 2px; }
+    .config-actions button { margin: 0; }
 
     /* 行为区开关（checkbox 换肤） */
     input.switch { appearance: none; -webkit-appearance: none; width: 36px; height: 20px; border-radius: 999px; background: var(--switch-off); position: relative; cursor: pointer; margin: 0 0 0 auto; flex: none; transition: background .15s; padding: 0; border: none; }
@@ -257,6 +261,19 @@
 
   <!-- 选项卡一：字段 + 行为（连接状态带只随第一个选项卡显示） -->
   <div class="opt-panel" data-panel="fields">
+  <!-- 分区：多配置 -->
+  <section class="sect" id="sectConfigs">
+    <div class="s-label">配置</div>
+    <div class="f-row"><span class="nm">当前配置</span><div class="v"><select id="configSelect" class="config-select" aria-label="当前配置"></select></div></div>
+    <div class="config-actions">
+      <button id="configCreate" type="button" class="act-btn">新建</button>
+      <button id="configImport" type="button" class="act-btn">导入</button>
+      <button id="configRename" type="button" class="act-btn">重命名</button>
+      <button id="configDelete" type="button" class="act-btn warn">删除</button>
+    </div>
+    <div class="tip">最多 5 个配置。各配置独立保存 Webhook、脚本令牌、数据表与字段；主界面右上角 ⋯ 可快速切换。</div>
+  </section>
+
   <div id="connStatus" class="status-band busy">
     <div class="line1"><span class="sdot"></span><span id="connStatusText">正在读取配置…</span><button id="bandWizardBtn" class="act-btn" type="button" title="覆盖 / 重新配置">打开配置向导</button></div>
     <div class="line2" id="connStatusSub">从本地存储读取已保存的连接信息</div>
@@ -461,7 +478,7 @@
         <button id="exportBtn" class="act-btn" type="button" data-close-layer="linkLayer">导出</button>
       </div>
       <div class="layer-act">
-        <div class="la-body"><b>从链接导入</b><span>将覆盖当前配置</span></div>
+        <div class="la-body"><b>从链接导入</b><span>解密后作为新配置加入（最多 5 个）</span></div>
         <button id="importBtn" class="act-btn" type="button" data-close-layer="linkLayer">导入</button>
       </div>
       <div class="modal-actions"><button class="secondary" type="button" data-layer-close="linkLayer">关闭</button></div>
@@ -477,7 +494,7 @@
         <button id="cloudUploadBtn" class="act-btn" type="button" data-close-layer="cloudLayer">迁出</button>
       </div>
       <div class="layer-act">
-        <div class="la-body"><b>从云端移入</b><span>从浏览器账号读取配置并覆盖当前配置</span></div>
+        <div class="la-body"><b>从云端移入</b><span>从浏览器账号读取并作为新配置加入</span></div>
         <button id="cloudRestoreBtn" class="act-btn" type="button" data-close-layer="cloudLayer">移入</button>
       </div>
       <div class="layer-act">
@@ -501,14 +518,30 @@
     </div>
   </div>
 
+  <!-- 配置新建 / 重命名弹层 -->
+  <div id="configModal" class="modal-mask hidden">
+    <div class="modal">
+      <h3 id="configModalTitle">新建配置</h3>
+      <p id="configModalDesc"></p>
+      <label for="configNameInput">配置名称</label>
+      <input id="configNameInput" type="text" maxlength="24" autocomplete="off" placeholder="例如：项目进度">
+      <div class="modal-actions">
+        <button id="configModalCancel" class="secondary" type="button">取消</button>
+        <button id="configModalConfirm" type="button">确定</button>
+      </div>
+    </div>
+  </div>
+
   <div id="toast" class="toast hidden"></div>
   <div id="dimTip" class="dim-tip hidden" role="tooltip">需要完善配置后才可设置</div>
 
   <script src="lock.js"></script>
   <script src="wizard-open.js"></script>
+  <script src="config-core.js"></script>
   <script src="migration.js"></script>
   <script src="options.js"></script>
   <script src="options-status.js"></script>
   <script src="options-auth.js"></script>
+  <script src="options-configs.js"></script>
 </body>
 </html>

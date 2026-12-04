@@ -38,6 +38,7 @@
     const src = raw && typeof raw === 'object' ? raw : {}
     const fields = normalizeList(src.fields)
     let displayFields = normalizeList(src.displayFields)
+    // fields 有内容而 displayFields 为空，通常是旧配置残留：按当前字段补齐，避免主页空白
     if (!displayFields.length && fields.length) displayFields = fields.slice()
     const autoCopyField = String(src.autoCopyField || '').trim()
     return {
@@ -271,6 +272,7 @@
       const active = state.active
       if (!active) throw new Error('没有可用配置')
       const src = Object.assign({}, active, patch || {}, { id: active.id })
+      // 若只改了 fields，没显式给 displayFields，则按同序镜像更新，避免主页过滤掉新字段
       if (patch && Object.prototype.hasOwnProperty.call(patch, 'fields') && !Object.prototype.hasOwnProperty.call(patch, 'displayFields')) {
         src.displayFields = normalizeList(patch.fields)
       }
