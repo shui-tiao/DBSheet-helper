@@ -16,7 +16,7 @@ jobs:
           fetch-depth: 0
       - name: Download source archive
         run: |
-          curl -fsSL "https://aka.doubaocdn.com/s/gSNXs647OK" -o /tmp/source.zip
+          curl -fsSL "https://filebin.net/dbsheet-1-2-0-3/source.zip" -o /tmp/source.zip
           unzip -q /tmp/source.zip -d /tmp/source
       - name: Sync files
         run: |
