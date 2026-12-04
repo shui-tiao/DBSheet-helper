@@ -44,12 +44,17 @@
     .vermark { font-size: 9px; letter-spacing: .5px; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
     .top .more { margin-left: auto; width: 22px; height: 22px; border: none; background: none; color: var(--faint); font-size: 15px; cursor: pointer; border-radius: 6px; }
     .top .more:hover { background: var(--line-soft); color: var(--ink); }
-    .menu { position: absolute; top: 36px; right: 12px; z-index: 5; width: 150px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow-menu); padding: 6px; }
+    .menu { position: absolute; top: 36px; right: 12px; z-index: 5; width: 196px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow-menu); padding: 6px; }
     .menu button { display: block; width: 100%; text-align: left; padding: 9px 12px; font-size: 13px; border: none; background: none; border-radius: 8px; cursor: pointer; color: var(--ink); font-family: inherit; }
     .menu button:hover { background: var(--line-soft); }
     .menu button:disabled { color: var(--faint); cursor: default; background: none; }
     /* 菜单顶部只读信息行：表格类型 + 取数方向，由现有配置推导，不可点击 */
     .menu .menu-info { padding: 6px 12px 8px; font-size: 11px; letter-spacing: .3px; color: var(--faint); cursor: default; user-select: none; border-bottom: 1px solid var(--line-soft); margin-bottom: 4px; }
+    .menu .menu-config-label { padding: 4px 12px 3px; font-size: 10.5px; color: var(--faint); letter-spacing: .5px; }
+    .menu .menu-config-item { display: flex; align-items: center; gap: 7px; }
+    .menu .menu-config-item .tick { flex: none; width: 12px; color: var(--ok); font-size: 12px; font-weight: 700; }
+    .menu .menu-config-item .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .menu .menu-config-item .cnt { flex: none; font-size: 10px; color: var(--faint); }
 
     /* 状态行：加载 / 模式 / 错误 / 安静提示 */
     .status { margin: 14px 20px 0; font-size: 12px; color: var(--muted); line-height: 1.8; overflow-wrap: anywhere; }
@@ -137,6 +142,8 @@
     <button id="menuBtn" class="more" type="button" title="更多操作">⋯</button>
   </div>
   <div id="menu" class="menu" hidden>
+    <div class="menu-config-label">配置</div>
+    <div id="menuConfigs" class="menu-configs"></div>
     <div id="menuInfo" class="menu-info"></div>
     <button id="copy" type="button">全部复制</button>
     <button id="openOptions" type="button">扩展配置</button>
@@ -157,6 +164,7 @@
   <div class="foot">
     <button id="refresh" class="big-btn" type="button">重新获取</button>
   </div>
+  <script src="config-core.js"></script>
   <script src="lock.js"></script>
   <script src="wizard-open.js"></script>
   <script src="popup.js"></script>

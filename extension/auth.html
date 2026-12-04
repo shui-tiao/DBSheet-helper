@@ -84,6 +84,12 @@
     .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
     .chip { display: inline-flex; align-items: center; padding: 3px 10px; font-size: 12px; border: 1px solid var(--input-border); border-radius: 999px; background: var(--card); }
     .chip.hf { background: var(--accent); border-color: var(--accent); color: #17181a; font-weight: 600; }
+    .config-pick { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line-soft); }
+    .config-pick label { display: block; font-size: 12px; font-weight: 600; margin-bottom: 6px; }
+    .config-pick select { width: 100%; height: 36px; padding: 0 10px; border: 1px solid var(--input-border); border-radius: 9px; background: var(--input-bg); color: var(--ink); font-family: inherit; font-size: 12.5px; outline: none; }
+    .config-pick select:focus { border-color: var(--ink); }
+    .config-pick-tip { margin-top: 5px; font-size: 11px; color: var(--muted); }
+    .config-line { margin-top: 8px; font-size: 11.5px; color: var(--muted); text-align: center; }
     .id-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 11px; color: var(--faint); }
     .id-row code { font-family: Consolas, monospace; font-size: 11px; color: var(--muted); word-break: break-all; }
     .toast { position: fixed; left: 50%; top: 18px; transform: translateX(-50%); z-index: 100; max-width: 420px; padding: 9px 16px; border-radius: 999px; color: #fff; background: var(--err); font-size: 12.5px; box-shadow: 0 4px 12px rgba(213, 72, 60, .35); }
@@ -146,6 +152,11 @@
       </div>
       <div class="desc" id="appDesc" hidden></div>
       <div class="id-row"><span>完整 ID</span><code id="appIdFull"></code></div>
+      <div class="config-pick">
+        <label for="authConfigSelect">要授权的配置</label>
+        <select id="authConfigSelect"></select>
+        <div class="config-pick-tip" id="authConfigTip">对方只能读取这个配置中所选字段的最新一条数据。</div>
+      </div>
       <div id="highFreqBanner" class="banner warn" hidden>
         <b>⚠ 该拓展申请「高频访问权限」</b>
         授权后它将按更高频率读取数据：<b style="display:inline">每分钟最多 60 次、5 分钟最多 300 次</b>；普通授权为每分钟 10 次、5 分钟 30 次。
@@ -180,6 +191,7 @@
         <h3>该拓展已获得授权</h3>
         <p>无需重复授权。下面是你允许它获取的字段。</p>
       </div>
+      <div class="config-line" id="grantedConfig"></div>
       <div class="chips" id="grantedChips"></div>
       <div id="grantedHigh" class="banner warn" hidden><b>高频访问权限</b>每分钟最多 60 次、5 分钟最多 300 次。</div>
       <div class="actions" style="justify-content:center">

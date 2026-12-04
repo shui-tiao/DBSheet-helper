@@ -90,10 +90,10 @@ function saveConnNow() {
   if (token !== savedConn.token) patch.token = token
   if (sheet !== savedConn.sheet) patch.sheet = sheet
   if (!Object.keys(patch).length) return
-  chrome.storage.local.set(patch, () => {
+  ConfigCore.patchActive(patch).then(() => {
     Object.assign(savedConn, patch)
     showToast('已保存', true)
-  })
+  }).catch((e) => showToast('保存失败：' + (e && e.message ? e.message : '未知错误')))
 }
 for (const input of [urlInput, tokenInput, sheetInput]) {
   input.addEventListener('input', () => {
@@ -192,7 +192,9 @@ function renderChips(names) {
       chip.addEventListener('click', () => {
         const base = baseName(name)
         autoCopyField = base === autoCopyField ? '' : base
-        chrome.storage.local.set({ autoCopyField }, () => showToast(autoCopyField ? '已设为自动复制字段' : '已取消自动复制字段', true))
+        ConfigCore.patchActive({ autoCopyField }).then(() => {
+          showToast(autoCopyField ? '已设为自动复制字段' : '已取消自动复制字段', true)
+        }).catch(() => showToast('保存失败'))
         refreshChipStars()
         updateContextMenuPasteUI()
       })
@@ -212,11 +214,11 @@ function saveFieldsNow() {
   if (autoCopyField !== savedAutoCopy) patch.autoCopyField = autoCopyField
   currentFields = fields
   if (Object.keys(patch).length) {
-    chrome.storage.local.set(patch, () => {
+    ConfigCore.patchActive(patch).then(() => {
       savedFields = fields
       savedAutoCopy = autoCopyField
       showToast('字段已保存', true)
-    })
+    }).catch((e) => showToast('保存失败：' + (e && e.message ? e.message : '未知错误')))
   }
   renderChips(fields)
 }
@@ -284,6 +286,7 @@ document.addEventListener('drop', (e) => {
   e.preventDefault()
 })
 
+ConfigCore.ensure().catch(() => {}).then(() => {
 chrome.storage.local.get(['webhookUrl', 'token', 'sheet', 'fields', 'order', 'autoCopyField', 'autoFetch', 'contextMenuPaste', 'charByCharPaste', 'theme'], (cfg) => {
   if (cfg.webhookUrl) urlInput.value = cfg.webhookUrl
   if (cfg.token) tokenInput.value = cfg.token
@@ -305,6 +308,7 @@ chrome.storage.local.get(['webhookUrl', 'token', 'sheet', 'fields', 'order', 'au
   contextMenuPasteInput.checked = cfg.contextMenuPaste === true
   charByCharPasteInput.checked = cfg.charByCharPaste === true
   updateContextMenuPasteUI()
+})
 })
 
 // 底部「打开配置向导」CTA 已删：状态带右上角胶囊（bandWizardBtn）四态常驻，为唯一向导入口
@@ -363,7 +367,7 @@ function createSegmented(id, onChange) {
 }
 
 const setOrderSelection = createSegmented('orderSeg', (value) => {
-  chrome.storage.local.set({ order: value }, () => showToast('已保存', true))
+  ConfigCore.patchActive({ order: value }).then(() => showToast('已保存', true)).catch(() => showToast('保存失败'))
 })
 const setOpenModeSelection = createSegmented('openModeSeg', (value) => {
   // background.js 监听该键即时切换弹窗/侧边栏
@@ -477,7 +481,7 @@ const PIN_RISK_CLOUD = '<b>⚠ 云端备份并非可靠存储</b>'
   + '请勿把云端备份当作唯一副本；迁移完成后请先在另一台设备上验证能否还原，再清理原设备配置。'
 
 const PIN_RISK_IMPORT = '<b>⚠ 请确认来源可信</b>'
-  + '导入会<b style="display:inline;color:inherit">覆盖本机当前配置（含 webhook 链接和脚本令牌）</b>。'
+  + '导入后将<b style="display:inline;color:inherit">作为新配置加入本机</b>（含 webhook 链接和脚本令牌，最多 5 个）。'
   + '只导入你自己导出、或完全信任的人给你的链接；不要导入来路不明的链接。'
 
 function openPinModal({ title, desc, confirmText, risk, onSubmit, skipPin }) {
@@ -525,12 +529,14 @@ cloudUploadBtn.addEventListener('click', () => {
     risk: PIN_RISK_CLOUD,
     confirmText: '加密并迁移',
     onSubmit: async (pin) => {
-      const cfg = await chrome.storage.local.get(Migration.CONFIG_KEYS)
-      if (!cfg.webhookUrl || !cfg.token) {
-        showToast('请先保存配置（至少包含 Webhook 链接和脚本令牌）')
+      const state = await ConfigCore.getState()
+      const active = state.active
+      if (!active || !active.webhookUrl || !active.token) {
+        showToast('请先保存当前配置（至少包含 Webhook 链接和脚本令牌）')
         pinModalConfirm.disabled = false
         return
       }
+      const cfg = Object.assign(Migration.sanitizeConfig(active), { configName: active.name })
       const backup = await Migration.encryptConfig(pin, cfg)
       await chrome.storage.sync.set({ [Migration.SYNC_KEY]: backup })
       pinModal.classList.add('hidden')
@@ -547,7 +553,7 @@ cloudRestoreBtn.addEventListener('click', async () => {
   }
   openPinModal({
     title: '从云端移入',
-    desc: '检测到云端备份，请输入迁移时设置的 6 位 PIN 解密还原（将覆盖本机当前配置）。',
+    desc: '检测到云端备份，请输入迁移时设置的 6 位 PIN 解密还原。导入后会作为新配置加入（最多 5 个）。',
     risk: PIN_RISK_IMPORT,
     confirmText: '解密还原',
     onSubmit: async (pin) => {
@@ -564,9 +570,22 @@ cloudRestoreBtn.addEventListener('click', async () => {
         pinModalConfirm.disabled = false
         return
       }
-      await chrome.storage.local.set(Migration.sanitizeConfig(cfg))
+      if (!cfg.webhookUrl.startsWith(WEBHOOK_PREFIX)) {
+        showToast('云端数据的 Webhook 链接不是金山文档地址，已取消还原')
+        pinModalConfirm.disabled = false
+        return
+      }
+      window.__dbsheetConfigSelfChange = true
+      try {
+        await ConfigCore.importConfig(Migration.sanitizeConfig(cfg), cfg.configName || '云端导入')
+      } catch (e) {
+        window.__dbsheetConfigSelfChange = false
+        showToast(e && e.message ? e.message : '导入失败')
+        pinModalConfirm.disabled = false
+        return
+      }
       pinModal.classList.add('hidden')
-      showToast('已从云端还原配置，即将刷新页面…', true)
+      showToast('已从云端导入为新配置，即将刷新页面…', true)
       setTimeout(() => location.reload(), 1200)
     }
   })
@@ -746,11 +765,11 @@ function parseImportLink(raw) {
   return backup
 }
 
-// 打开 PIN 输入框，解密并还原（覆盖当前配置）
+// 打开 PIN 输入框，解密后作为新配置导入
 function startImport(backup) {
   openPinModal({
     title: '从链接导入配置',
-    desc: '请输入导出时设置的 6 位 PIN 解密还原（将覆盖当前配置）。',
+    desc: '请输入导出时设置的 6 位 PIN 解密还原。导入后会作为新配置加入（最多 5 个）。',
     risk: PIN_RISK_IMPORT,
     confirmText: '解密还原',
     onSubmit: async (pin) => {
@@ -767,10 +786,23 @@ function startImport(backup) {
         pinModalConfirm.disabled = false
         return
       }
-      await chrome.storage.local.set(Migration.sanitizeConfig(cfg))
-      await recordMigrationStat('import')
+      if (!cfg.webhookUrl.startsWith(WEBHOOK_PREFIX)) {
+        showToast('导入数据的 Webhook 链接不是金山文档地址，已取消还原')
+        pinModalConfirm.disabled = false
+        return
+      }
+      window.__dbsheetConfigSelfChange = true
+      try {
+        await ConfigCore.importConfig(Migration.sanitizeConfig(cfg), cfg.configName || '链接导入')
+      } catch (e) {
+        window.__dbsheetConfigSelfChange = false
+        showToast(e && e.message ? e.message : '导入失败')
+        pinModalConfirm.disabled = false
+        return
+      }
+      try { await recordMigrationStat('import') } catch (_) {}
       pinModal.classList.add('hidden')
-      showToast('已从链接还原配置，即将刷新页面…', true)
+      showToast('已从链接导入为新配置，即将刷新页面…', true)
       setTimeout(() => location.reload(), 1200)
     }
   })
@@ -783,12 +815,14 @@ exportBtn.addEventListener('click', () => {
     risk: PIN_RISK_EXPORT,
     confirmText: '加密并生成链接',
     onSubmit: async (pin) => {
-      const cfg = await chrome.storage.local.get(Migration.CONFIG_KEYS)
-      if (!cfg.webhookUrl || !cfg.token) {
-        showToast('请先保存配置（至少包含 Webhook 链接和脚本令牌）')
+      const state = await ConfigCore.getState()
+      const active = state.active
+      if (!active || !active.webhookUrl || !active.token) {
+        showToast('请先保存当前配置（至少包含 Webhook 链接和脚本令牌）')
         pinModalConfirm.disabled = false
         return
       }
+      const cfg = Object.assign(Migration.sanitizeConfig(active), { configName: active.name })
       const backup = await Migration.encryptConfig(pin, cfg)
       await recordMigrationStat('export')
       pinModal.classList.add('hidden')

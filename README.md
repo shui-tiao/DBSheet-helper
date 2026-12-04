@@ -1,6 +1,6 @@
 # 多维表助手（DBSheet-helper）
 
-一个 Chrome / Edge 浏览器扩展：点击扩展图标，一键拉取在线表格中**指定字段的最新一条数据**（可配置一个或多个字段），并支持一键复制。目前已适配金山文档。
+一个 Chrome / Edge 浏览器扩展：点击扩展图标，一键拉取在线表格中**指定字段的最新一条数据**（可配置一个或多个字段），并支持一键复制。最多保存 5 套配置，可在主界面右上角 ⋯ 菜单快速切换，也可把某一套配置授权给其他扩展。目前已适配金山文档。
 
 ## 工作原理
 
@@ -29,6 +29,8 @@ popup ◀── { data: { result: { ok, fields: [{name, value, row}] } } } ─�
 │  ├─ air.js              # 金山文档脚本（部署到金山脚本编辑器，向导可一键复制）
 │  ├─ popup.html/.js      # 点击即拉取：加载中 → 内容/错误，复制按钮，10s 超时
 │  ├─ options.html/.js    # 配置页：webhook 链接 + 脚本令牌 + 要拉取的字段列表（chrome.storage.local）
+│  ├─ options-configs.js  # 配置页多配置管理：新建、导入、重命名、删除与切换
+│  ├─ config-core.js      # 多配置核心：configs/activeConfigId、旧配置迁移与扁平键镜像
 │  ├─ wizard.html/.js     # 配置向导：7 步引导部署、连接、探测并选择数据表/字段
 │  ├─ content.js          # 内容脚本：右键「获取数据并粘贴」的进度气泡与逐字粘贴
 │  ├─ migration.js        # 配置加密导出/导入与云同步（PBKDF2 + AES-GCM）
@@ -73,6 +75,21 @@ popup ◀── { data: { result: { ok, fields: [{name, value, row}] } } } ─�
 | ---------- | --------------------------------------- |
 | **弹窗**（默认） | 点击图标弹出小窗，点击页面空白处自动关闭，适合快速查看一次           |
 | **侧边栏**    | 图标旁打开侧边栏，可与网页并排显示且不会自动关闭；浏览器不支持时自动回退为弹窗 |
+
+## 多配置
+
+配置页「字段与行为」顶部有配置栏，可保存多套互相独立的连接与字段设置：
+
+- **最多 5 个配置**，至少保留 1 个；名称最多 24 个字符，不允许重名
+- **新建**：从空配置开始，可继续用配置向导连接；**导入**：把导出链接或云端备份解密后作为新配置加入
+- **重命名**：只改显示名称，配置数据、授权关系不变
+- **切换**：配置页下拉选择，或在主界面右上角 ⋯ →「配置」中点击目标配置（当前配置带 ✓，右侧显示字段数）
+- **删除**：删除当前配置；若该配置正被其他扩展授权使用，会提示并同时撤销这些授权，避免授权自动漂移到其他配置
+- 首次从旧版本升级时，原有扁平配置会自动迁移成名为「默认配置」的一套配置
+
+每套配置独立保存 webhook 链接、脚本令牌、数据表、拉取字段、展示字段、取数方向与自动复制字段；「外观与更多」中的主题、自动刷新、右键粘贴等属于全局设置，不随配置切换。
+
+导出配置链接时，导出的是**当前配置**，并附带配置名称；导入链接或从云端还原时**作为新配置加入**，不会覆盖当前配置（达到 5 个上限时会提示先删除一个）。同名导入会自动加「 2」「 3」等后缀。
 
 ## 隐私与安全
 
@@ -120,6 +137,44 @@ popup ◀── { data: { result: { ok, fields: [{name, value, row}] } } } ─�
 
 - `<all_urls>`：仅用于右键菜单「获取数据并粘贴」向任意网页输入框写入数据。内容脚本（`content.js`）**不读取、不存储、不传输**脚本令牌，也拿不到任何配置项
 - `declarativeNetRequest`：仅对 `www.kdocs.cn/api/v3/ide/` 改写 `Origin` 头以通过网关校验
+
+### 授权管理（供其他扩展接入）
+
+「多维表助手」默认**不允许**其他扩展访问。到配置页 →「授权管理」打开“允许其他拓展访问”总开关后，同浏览器内的其他扩展才可发起申请；每次申请都会打开本扩展的授权页，由用户逐项勾选允许共享的字段并确认。授权后对方只能读取所选字段的最新一条数据，**Webhook 链接、脚本令牌等配置永远不会返回**。
+
+授权页顶部有「要授权的配置」下拉，默认选中当前活动配置。授权会**绑定**到所选的配置：之后无论用户在主界面切换到哪套配置，申请方读取的都是这套被授权配置的数据；删除该配置会使绑定它的授权立即失效，申请方会收到 `CONFIG_NOT_FOUND`，需要重新申请。
+
+接入步骤：
+
+1. 在 `chrome://extensions` 找到「多维表助手」的扩展 ID（卸载重装或更换加载路径后 ID 可能变化）。
+2. 在申请方扩展中调用 `chrome.runtime.sendMessage(<多维表助手扩展ID>, message, callback)`。
+3. 先 `dbsheet:auth-status` 查询状态；未授权时发送 `dbsheet:request-auth`，等待用户在授权页确认。
+4. 获批后调用 `dbsheet:get-data` 取数。
+
+消息类型：
+
+| type | payload | 返回 |
+| --- | --- | --- |
+| `dbsheet:ping` | 无 | `{ ok, product, version }` |
+| `dbsheet:auth-status` | 无 | `{ ok, state, fields?, configId?, configName?, highFreq?, limits? }`；`state` 为 `disabled` / `none` / `pending` / `authorized` / `blacklisted`，已授权时返回绑定配置信息 |
+| `dbsheet:request-auth` | `{ app: { name, version, description }, fields: ["内容"], highFreq: false }` | `{ ok, state, requestId, highFreq, limits }`；未开启总开关返回 `DISABLED`，已授权直接返回 `authorized` 且不重复开页 |
+| `dbsheet:get-data` | `{ fields: ["内容"] }`（可省略，省略则返回全部已授权字段） | `{ ok, fields: [{ name, value, error? }], fetchedAt, sheet, highFreq, limits }` |
+| `dbsheet:revoke` | 无 | `{ ok, revoked }`，申请方主动撤销自己的授权 |
+
+授权结果变化时，本扩展会向申请方发送 `{ type: 'dbsheet:auth-result', state }`（`authorized` / `denied` / `blacklisted` / `revoked` / `grant-updated`）；申请方可在自己的 `chrome.runtime.onMessageExternal` 中监听，不监听也不影响取数。
+
+本扩展在 manifest 中把 `externally_connectable.ids` 设为 `*`，只代表允许任意扩展**投递消息**；能否拿到数据仍由「总开关 + 逐次授权 + 字段白名单 + 频率限制」决定，未授权消息一律拒绝。
+
+权限与限制：
+
+- 字段白名单：只返回用户勾选的字段；额外属性（行号、列号、脚本自定义字段）会被丢弃；请求未授权字段直接返回 `FIELD_NOT_GRANTED`
+- 总开关：默认关闭；关闭时拒绝申请与取数，且不弹授权页
+- 拉黑：授权页和配置页均可拉黑；拉黑后申请与取数都被拒绝，可在授权页或配置页解除
+- 频率限制：普通授权每分钟 10 次、5 分钟 30 次；申请时声明 `highFreq` 且用户同意后放宽到每分钟 60 次、5 分钟 300 次。每分钟超限只拒绝当次；5 分钟满额后暂停 5 分钟，并弹出独立提示窗口
+- 绑定配置：授权记录保存 `configId`；取数时按该配置的 webhook、令牌、字段与排序执行，不受当前活动配置切换影响；配置被删除时返回 `CONFIG_NOT_FOUND`
+- 日志：配置页可查看每个扩展的申请、授权、取数与拒绝记录（最多保留 500 条，只记录动作与字段数量，不记录字段值）
+
+界面预览：[授权申请页（含配置选择）](https://aka.doubaocdn.com/s/2G1yhDn8VS)｜[配置页-授权管理](https://aka.doubaocdn.com/s/qVtz8xQu5Y)｜[频率暂停提示](https://aka.doubaocdn.com/s/2FLs99oqgP)｜[配置页-多配置](https://aka.doubaocdn.com/s/LqdC2Gn0ND)｜[主界面快速切换](https://aka.doubaocdn.com/s/zkpmfx6S5b)
 
 ## 接口契约（实测）
 
