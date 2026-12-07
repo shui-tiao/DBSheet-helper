@@ -14,6 +14,9 @@ const sampleConfig = {
   order: 'bottom',
   autoCopyField: '内容',
   autoFetch: true,
+  defaultOpenMode: 'popup',
+  contextMenuPaste: true,
+  charByCharPaste: false,
   extraKey: 'should-be-filtered'
 }
 

@@ -28,7 +28,8 @@ let authGrants = []
 let authBlacklist = []
 let authRequests = []
 let authLogs = []
-let authConfigFields = []
+let authConfigs = []
+let authActiveConfigId = ''
 let openEditorExtId = ''
 let authConfirm = { extId: '', action: '', until: 0 }
 let logView = { extId: '', name: '' }
@@ -48,6 +49,18 @@ function fmtAuthTime(ts) {
 
 function idTail(id) {
   return '…' + String(id || '').slice(-8)
+}
+
+function grantConfig(grant) {
+  if (!grant) return null
+  if (grant.configId) return ConfigCore.findConfig(authConfigs, grant.configId)
+  // 兼容 1.2.x 旧授权：没有 configId 时沿用当前活动配置
+  return ConfigCore.getActiveConfig(authConfigs, authActiveConfigId)
+}
+
+function configLabel(grant) {
+  const cfg = grantConfig(grant)
+  return cfg ? '配置「' + cfg.name + '」' : '配置已删除'
 }
 
 function sendUi(type, extra) {
@@ -151,8 +164,9 @@ function renderGrants() {
     return
   }
 
-  const configBases = new Set(authConfigFields.map(authBaseName))
   for (const grant of authGrants) {
+    const cfg = grantConfig(grant)
+    const configBases = new Set((cfg ? cfg.fields : []).map(authBaseName))
     const card = document.createElement('div')
     card.className = 'auth-card'
 
@@ -190,7 +204,8 @@ function renderGrants() {
 
     const meta = document.createElement('div')
     meta.className = 'auth-meta'
-    meta.textContent = '授权于 ' + fmtAuthTime(grant.createdAt) + ' · 最近访问 ' + (grant.lastUsedAt ? fmtAuthTime(grant.lastUsedAt) : '暂无')
+    meta.textContent = configLabel(grant) + ' · 授权于 ' + fmtAuthTime(grant.createdAt)
+      + ' · 最近访问 ' + (grant.lastUsedAt ? fmtAuthTime(grant.lastUsedAt) : '暂无')
     card.appendChild(meta)
 
     const actions = document.createElement('div')
@@ -216,18 +231,25 @@ function renderFieldEditor(grant) {
   box.className = 'auth-edit'
   box.textContent = ''
 
-  const configBases = new Set(authConfigFields.map(authBaseName))
+  const cfg = grantConfig(grant)
+  const fields = cfg ? cfg.fields : []
+  const configBases = new Set(fields.map(authBaseName))
   const grantedBases = new Set((grant.fields || []).map(authBaseName))
   const checks = []
 
-  if (!authConfigFields.length) {
+  if (!cfg) {
     const p = document.createElement('div')
     p.className = 'auth-edit-tip'
-    p.textContent = '当前没有配置任何字段，请先到「字段与行为」添加字段。'
+    p.textContent = '这条授权对应的配置已被删除，请停止授权后让申请方重新申请。'
+    box.appendChild(p)
+  } else if (!fields.length) {
+    const p = document.createElement('div')
+    p.className = 'auth-edit-tip'
+    p.textContent = '该配置还没有设置字段，请先到「字段与行为」添加字段。'
     box.appendChild(p)
   }
 
-  for (const spec of authConfigFields) {
+  for (const spec of fields) {
     const base = authBaseName(spec)
     const label = document.createElement('label')
     label.className = 'auth-check'
@@ -258,6 +280,10 @@ function renderFieldEditor(grant) {
   const actions = document.createElement('div')
   actions.className = 'auth-actions'
   actions.appendChild(authBtn('保存字段', 'primary', async () => {
+    if (!cfg) {
+      showToast('授权对应的配置已被删除，无法保存字段')
+      return
+    }
     const picked = checks.filter((c) => c.checked).map((c) => c.value)
     if (!picked.length) {
       showToast('请至少选择一个字段')
@@ -431,7 +457,8 @@ function renderLogModal() {
 }
 
 async function loadAuthData() {
-  const keys = [AUTH_UI_KEYS.SETTINGS, AUTH_UI_KEYS.GRANTS, AUTH_UI_KEYS.BLACKLIST, AUTH_UI_KEYS.REQUESTS, AUTH_UI_KEYS.LOGS, 'fields']
+  try { await ConfigCore.ensure() } catch (_) {}
+  const keys = [AUTH_UI_KEYS.SETTINGS, AUTH_UI_KEYS.GRANTS, AUTH_UI_KEYS.BLACKLIST, AUTH_UI_KEYS.REQUESTS, AUTH_UI_KEYS.LOGS, 'configs', 'activeConfigId']
   let res = {}
   try { res = await chrome.storage.local.get(keys) } catch (_) {}
   const settings = res[AUTH_UI_KEYS.SETTINGS]
@@ -440,7 +467,8 @@ async function loadAuthData() {
   authBlacklist = Array.isArray(res[AUTH_UI_KEYS.BLACKLIST]) ? res[AUTH_UI_KEYS.BLACKLIST] : []
   authRequests = Array.isArray(res[AUTH_UI_KEYS.REQUESTS]) ? res[AUTH_UI_KEYS.REQUESTS] : []
   authLogs = Array.isArray(res[AUTH_UI_KEYS.LOGS]) ? res[AUTH_UI_KEYS.LOGS] : []
-  authConfigFields = Array.isArray(res.fields) ? res.fields : []
+  authConfigs = ConfigCore.normalizeConfigs(res.configs)
+  authActiveConfigId = String(res.activeConfigId || '')
   renderAuthAll()
   if (!$a('authLogModal').classList.contains('hidden')) renderLogModal()
 }
@@ -493,7 +521,7 @@ if (authLogClear) {
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== 'local') return
   const keys = Object.keys(changes)
-  if (keys.some((k) => Object.values(AUTH_UI_KEYS).includes(k) || k === 'fields')) {
+  if (keys.some((k) => Object.values(AUTH_UI_KEYS).includes(k) || k === 'fields' || k === 'configs' || k === 'activeConfigId')) {
     loadAuthData()
   }
 })

@@ -12,6 +12,7 @@ const errChecklistEl = document.getElementById('errChecklist')
 const copyErrBtn = document.getElementById('copyErr')
 const detailBackBtn = document.getElementById('detailBack')
 const menuInfoEl = document.getElementById('menuInfo')
+const menuConfigsEl = document.getElementById('menuConfigs')
 
 const TIMEOUT_MS = 10000
 
@@ -56,7 +57,55 @@ function updateMenuInfo(cfg) {
     menuInfoEl.textContent = (isSheet ? '电子表格' : '多维表格') + ' · ' + (c.order === 'top' ? '取首行值' : '取最新值')
   }
   if (cfg) { done(cfg); return }
-  Promise.resolve(chrome.storage.local.get(['fields', 'order'])).then(done)
+  ;(async () => {
+    try {
+      await ConfigCore.ensure()
+      const res = await chrome.storage.local.get(['fields', 'order'])
+      done(res)
+    } catch (_) {
+      done({})
+    }
+  })()
+}
+
+// ⋯ 菜单里的配置快捷切换：最多 5 个，点名称即切换并自动重新拉取
+async function refreshConfigMenu() {
+  if (!menuConfigsEl) return
+  try {
+    const state = await ConfigCore.getState()
+    menuConfigsEl.textContent = ''
+    for (const cfg of state.configs) {
+      const btn = document.createElement('button')
+      btn.type = 'button'
+      btn.className = 'menu-config-item' + (cfg.id === state.activeConfigId ? ' on' : '')
+      btn.title = '切换到配置「' + cfg.name + '」'
+      const tick = document.createElement('span')
+      tick.className = 'tick'
+      tick.textContent = cfg.id === state.activeConfigId ? '✓' : ''
+      const name = document.createElement('span')
+      name.className = 'name'
+      name.textContent = cfg.name
+      const cnt = document.createElement('span')
+      cnt.className = 'cnt'
+      cnt.textContent = (cfg.fields || []).length + ' 字段'
+      btn.appendChild(tick)
+      btn.appendChild(name)
+      btn.appendChild(cnt)
+      btn.addEventListener('click', async (e) => {
+        e.stopPropagation()
+        menuEl.hidden = true
+        if (cfg.id === state.activeConfigId) return
+        try {
+          await ConfigCore.setActive(cfg.id)
+        } catch (err) {
+          console.warn('[KDOCS PULL] 切换配置失败', err)
+        }
+      })
+      menuConfigsEl.appendChild(btn)
+    }
+  } catch (err) {
+    console.warn('[KDOCS PULL] 读取配置列表失败', err)
+  }
 }
 
 function versionTag() {
@@ -306,7 +355,7 @@ async function healStaleDisplayFields(cfg) {
   })
   if (!stale) return
   cfg.displayFields = cfg.fields.slice()
-  try { await chrome.storage.local.set({ displayFields: cfg.displayFields }) } catch (_) {}
+  try { await ConfigCore.patchActive({ displayFields: cfg.displayFields }) } catch (_) {}
 }
 
 async function renderFields(list, autoCopyField) {
@@ -490,6 +539,7 @@ async function fetchLatest() {
   statusEl.hidden = false
   copyBtn.disabled = true
 
+  await ConfigCore.ensure()
   const cfg = await chrome.storage.local.get(['webhookUrl', 'token', 'sheet', 'fields', 'order', 'autoCopyField', 'displayFields'])
   await healStaleDisplayFields(cfg)
   updateMenuInfo(cfg)
@@ -625,9 +675,10 @@ document.addEventListener('click', (e) => {
 
 // 配置保存后（onboarding ③：向导保存 → 弹窗直接显示首条结果），弹窗与侧边栏自动重新拉取。
 // 仅由配置写入触发，拉取逻辑本身不变。
-const CONFIG_KEYS = ['webhookUrl', 'token', 'sheet', 'fields', 'order', 'autoCopyField', 'displayFields']
+const CONFIG_KEYS = ['webhookUrl', 'token', 'sheet', 'fields', 'order', 'autoCopyField', 'displayFields', 'activeConfigId']
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== 'local') return
+  if (changes.configs || changes.activeConfigId) refreshConfigMenu()
   if (CONFIG_KEYS.some((k) => changes[k])) {
     Lock.isLocked().then((locked) => { if (!locked) fetchLatest() })
   }
@@ -647,6 +698,7 @@ if (chrome.runtime.getContexts) {
   if (verMarkEl) verMarkEl.textContent = versionTag()
   console.info('[KDOCS PULL] popup ' + versionTag())
   updateMenuInfo()
+  refreshConfigMenu()
   if (await Lock.isLocked()) {
     location.replace('unlock.html?return=popup')
     return
